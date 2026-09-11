@@ -1,5 +1,5 @@
 // Xói mòn - bồi lấp Sông Hồng bằng MNDWI + Otsu.
-// Cùng cửa sổ mùa khô 01/11 năm trước–30/04 năm quan sát cho mọi năm.
+// Cùng cửa sổ 01/01–31/08 cho mọi năm để so sánh công bằng với 2026.
 
 var AOI = ee.Geometry.Polygon([[
   [105.77526102118938, 21.08431505170729],
@@ -19,9 +19,8 @@ var AOI = ee.Geometry.Polygon([[
 
 // 11 mốc năm tạo thành 10 giai đoạn biến động: 2016-2017 ... 2025-2026.
 var YEARS = [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
-// Năm quan sát là năm kết thúc mùa khô: 11/(year - 1) đến hết 04/year.
 var SEASONS = [
-  {key: 'dry', label: 'Mùa khô 11-04', startMonth: 11, endMonth: 5, crossYear: true}
+  {key: 'wet', label: 'Mùa mưa', startMonth: 5, endMonth: 10}
 ];
 var CLEAR_THRESHOLD = 0.60;
 var SCALE = 10;
@@ -36,24 +35,16 @@ function composite(year, season) {
   var start = ee.Date.fromYMD(startYear, season.startMonth, 1);
   var end = ee.Date.fromYMD(year, season.endMonth, 1);
   var col = s2.filterBounds(AOI).filterDate(start, end)
-    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 80));
-  if (season.key === 'wet') {
-    // Mùa mưa: dùng Cloud Score Plus để lọc mây theo từng pixel.
-    col = col.linkCollection(cs, ['cs_cdf']).map(function(img) {
+    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 80))
+    .linkCollection(cs, ['cs_cdf'])
+    .map(function(img) {
+      // Cloud Score Plus hoạt động nhất quán cho toàn bộ chuỗi 2016-2025.
       var clear = img.select('cs_cdf').gte(CLEAR_THRESHOLD);
       return img.updateMask(clear)
         .select(['B2', 'B3', 'B4', 'B8', 'B11', 'B12'])
         .multiply(0.0001)
         .copyProperties(img, ['system:time_start']);
     });
-  } else {
-    // Mùa khô: không dùng mặt nạ pixel để tránh tạo các mảng khuyết.
-    col = col.map(function(img) {
-      return img.select(['B2', 'B3', 'B4', 'B8', 'B11', 'B12'])
-        .multiply(0.0001)
-        .copyProperties(img, ['system:time_start']);
-    });
-  }
   var acquisitionDates = ee.List(col.aggregate_array('system:time_start'))
     .map(function(time) { return ee.Date(time).format('dd/MM/YYYY'); })
     .distinct().sort();
